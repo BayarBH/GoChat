@@ -66,6 +66,12 @@ func main() {
 	http.HandleFunc("/contact/addfriend", ctrl.Addfriend)
 	http.HandleFunc("/chat", ctrl.Chat)
 	http.HandleFunc("/attach/upload", ctrl.Upload)
+
+	// 转账相关接口
+	http.HandleFunc("/transfer/send", ctrl.TransferMoney)
+	http.HandleFunc("/wallet/balance", ctrl.GetBalance)
+	http.HandleFunc("/transfer/history", ctrl.GetTransactionHistory)
+	http.HandleFunc("/wallet/addbalance", ctrl.AddBalance) // 充值接口(仅测试用)
 	//1 提供静态资源目录支持
 	//http.Handle("/", http.FileServer(http.Dir(".")))
 
