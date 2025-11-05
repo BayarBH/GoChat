@@ -1,0 +1,233 @@
+{{define "/chat/wallet.shtml"}}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no" />
+    <title>我的钱包</title>
+    <link href="/asset/css/mui.min.css" rel="stylesheet" />
+    <link href="/asset/css/chat.css" rel="stylesheet" />
+</head>
+<body>
+<div class="mui-content">
+    <header class="mui-bar mui-bar-nav">
+        <a class="mui-action-back mui-icon mui-icon-left-nav mui-pull-left"></a>
+        <h1 class="mui-title">我的钱包</h1>
+    </header>
+
+    <div class="mui-content-padded" style="margin-top: 50px;">
+        <!-- 余额显示 -->
+        <div class="mui-card" style="margin-bottom: 20px;">
+            <div class="mui-card-content" style="text-align: center; padding: 30px;">
+                <p style="font-size: 14px; color: #888;">当前余额</p>
+                <p id="balance-display" style="font-size: 36px; font-weight: bold; color: #FF6600; margin: 10px 0;">¥0.00</p>
+            </div>
+        </div>
+
+        <!-- 转账表单 -->
+        <div class="mui-card">
+            <div class="mui-card-header" style="background-color: #f8f8f8;">转账</div>
+            <div class="mui-card-content">
+                <div class="mui-card-content-inner">
+                    <form id="transfer-form">
+                        <div class="mui-input-row">
+                            <label>接收方ID</label>
+                            <input type="number" id="receiverid" placeholder="请输入对方用户ID" required>
+                        </div>
+                        <div class="mui-input-row">
+                            <label>转账金额</label>
+                            <input type="number" id="amount" step="0.01" min="0.01" placeholder="请输入金额" required>
+                        </div>
+                        <div class="mui-input-row">
+                            <label>备注</label>
+                            <input type="text" id="memo" placeholder="转账备注(可选)">
+                        </div>
+                        <div class="mui-button-row" style="margin-top: 20px;">
+                            <button type="button" class="mui-btn mui-btn-primary mui-btn-block" onclick="doTransfer()">确认转账</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 充值按钮(测试用) -->
+        <div style="margin-top: 20px;">
+            <button type="button" class="mui-btn mui-btn-outlined mui-btn-success mui-btn-block" onclick="addTestBalance()">
+                测试充值(+100)
+            </button>
+        </div>
+
+        <!-- 交易记录 -->
+        <div class="mui-card" style="margin-top: 20px;">
+            <div class="mui-card-header" style="background-color: #f8f8f8;">交易记录</div>
+            <div class="mui-card-content">
+                <ul class="mui-table-view" id="transaction-list">
+                    <li class="mui-table-view-cell" style="text-align: center; color: #888;">
+                        暂无交易记录
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/asset/js/mui.min.js"></script>
+<script src="/asset/js/vue.min.js"></script>
+<script type="text/javascript">
+    mui.init();
+
+    // 获取用户信息
+    var myinfo = JSON.parse(localStorage.getItem("myinfo") || '{}');
+    var userid = myinfo.id;
+
+    // 页面加载时获取余额和交易记录
+    window.onload = function() {
+        if (!userid) {
+            mui.toast('请先登录');
+            window.location.href = '/user/login.shtml';
+            return;
+        }
+        loadBalance();
+        loadTransactionHistory();
+    };
+
+    // 加载余额
+    function loadBalance() {
+        mui.ajax('/wallet/balance?userid=' + userid, {
+            dataType: 'json',
+            type: 'get',
+            success: function(res) {
+                if (res.code == 0 && res.data) {
+                    document.getElementById('balance-display').textContent = '¥' + res.data.balance.toFixed(2);
+                }
+            },
+            error: function(xhr, type, errorThrown) {
+                console.error('加载余额失败:', type);
+            }
+        });
+    }
+
+    // 加载交易记录
+    function loadTransactionHistory() {
+        mui.ajax('/transfer/history?userid=' + userid + '&page=1&pagesize=20', {
+            dataType: 'json',
+            type: 'get',
+            success: function(res) {
+                if (res.code == 0 && res.rows && res.rows.length > 0) {
+                    var listHtml = '';
+                    res.rows.forEach(function(trans) {
+                        var typeText = trans.type === 'sent' ? '转出' : '收入';
+                        var typeColor = trans.type === 'sent' ? '#FF3B30' : '#4CD964';
+                        var amountPrefix = trans.type === 'sent' ? '-' : '+';
+                        var otherUser = trans.other_user || {};
+                        var otherUserName = otherUser.nickname || '未知用户';
+
+                        listHtml += '<li class="mui-table-view-cell">' +
+                            '<div class="mui-slider-right mui-disabled">' +
+                            '<div style="display: flex; justify-content: space-between;">' +
+                            '<div>' +
+                            '<p style="font-size: 16px; margin: 0;">' + otherUserName + '</p>' +
+                            '<p style="font-size: 12px; color: #888; margin: 5px 0 0 0;">' + trans.memo + '</p>' +
+                            '<p style="font-size: 12px; color: #888; margin: 5px 0 0 0;">' + trans.createat + '</p>' +
+                            '</div>' +
+                            '<div style="text-align: right;">' +
+                            '<p style="font-size: 18px; font-weight: bold; color: ' + typeColor + '; margin: 0;">' +
+                            amountPrefix + '¥' + trans.amount.toFixed(2) + '</p>' +
+                            '<p style="font-size: 12px; color: #888; margin: 5px 0 0 0;">' + typeText + '</p>' +
+                            '</div>' +
+                            '</div>' +
+                            '</div>' +
+                            '</li>';
+                    });
+                    document.getElementById('transaction-list').innerHTML = listHtml;
+                }
+            },
+            error: function(xhr, type, errorThrown) {
+                console.error('加载交易记录失败:', type);
+            }
+        });
+    }
+
+    // 执行转账
+    function doTransfer() {
+        var receiverid = document.getElementById('receiverid').value;
+        var amount = parseFloat(document.getElementById('amount').value);
+        var memo = document.getElementById('memo').value;
+
+        if (!receiverid || !amount) {
+            mui.toast('请填写完整信息');
+            return;
+        }
+
+        if (amount <= 0) {
+            mui.toast('金额必须大于0');
+            return;
+        }
+
+        if (receiverid == userid) {
+            mui.toast('不能给自己转账');
+            return;
+        }
+
+        // 确认转账
+        var btnArray = ['取消', '确认'];
+        mui.confirm('确认向用户' + receiverid + '转账¥' + amount.toFixed(2) + '吗?', '确认转账', btnArray, function(e) {
+            if (e.index == 1) {
+                // 发起转账请求
+                mui.ajax('/transfer/send', {
+                    data: JSON.stringify({
+                        senderid: parseInt(userid),
+                        receiverid: parseInt(receiverid),
+                        amount: amount,
+                        memo: memo
+                    }),
+                    dataType: 'json',
+                    type: 'post',
+                    contentType: 'application/json',
+                    success: function(res) {
+                        if (res.code == 0) {
+                            mui.toast('转账成功');
+                            // 清空表单
+                            document.getElementById('transfer-form').reset();
+                            // 刷新余额和交易记录
+                            loadBalance();
+                            loadTransactionHistory();
+                        } else {
+                            mui.toast(res.msg || '转账失败');
+                        }
+                    },
+                    error: function(xhr, type, errorThrown) {
+                        mui.toast('转账失败，请稍后重试');
+                    }
+                });
+            }
+        });
+    }
+
+    // 测试充值
+    function addTestBalance() {
+        mui.ajax('/wallet/addbalance', {
+            data: JSON.stringify({
+                userid: parseInt(userid),
+                amount: 100.00
+            }),
+            dataType: 'json',
+            type: 'post',
+            contentType: 'application/json',
+            success: function(res) {
+                if (res.code == 0) {
+                    mui.toast('充值成功');
+                    loadBalance();
+                } else {
+                    mui.toast(res.msg || '充值失败');
+                }
+            },
+            error: function(xhr, type, errorThrown) {
+                mui.toast('充值失败');
+            }
+        });
+    }
+</script>
+</body>
+</html>
+{{end}}
